@@ -7,6 +7,7 @@ import {
 } from "deverything";
 import { GetListRequest, GetManyReferenceRequest } from "./Http";
 import { isNotField } from "./lib/isNotField";
+import { RDSPError } from "./RDSPError";
 
 const prismaOperators = [
   "contains",
@@ -26,11 +27,65 @@ const prismaOperators = [
   "NOT",
 ];
 
+// Every Prisma where key that is not a field: an operator keeps the path of the
+// field it sits on, so `{ author: { is: { name: { contains } } } }` checks "author.name".
+const WHERE_OPERATORS = new Set([
+  ...prismaOperators,
+  "some",
+  "every",
+  "none",
+  "is",
+  "isNot",
+  "notIn",
+  "mode",
+  "hasEvery",
+  "hasSome",
+  "isEmpty",
+  "isSet",
+  "path",
+  "string_contains",
+  "string_starts_with",
+  "string_ends_with",
+  "array_contains",
+  "array_starts_with",
+  "array_ends_with",
+]);
+
 export type FilterMode = "insensitive" | "default" | undefined;
 
 export type ExtractWhereOptions = {
   filterMode?: FilterMode;
   debug?: boolean;
+  /**
+   * Field paths the client may filter on, e.g. `["title", "author.name"]`.
+   * When set, a filter on any other field, raw `OR`/`AND`/`NOT` included, is
+   * rejected with an RDSPError. When unset, every field is filterable.
+   */
+  filterableFields?: string[];
+};
+
+// Throws when the built where touches a field path outside `allowed`.
+const assertFilterable = (
+  value: unknown,
+  allowed: Set<string>,
+  path?: string,
+): void => {
+  if (isArray(value)) {
+    value.forEach((item) => assertFilterable(item, allowed, path));
+  } else if (isObject(value) && Object.keys(value).length) {
+    Object.entries(value).forEach(([key, nested]) => {
+      const isOperator =
+        WHERE_OPERATORS.has(key) &&
+        (path || ["AND", "OR", "NOT"].includes(key));
+      assertFilterable(
+        nested,
+        allowed,
+        isOperator ? path : path ? `${path}.${key}` : key,
+      );
+    });
+  } else if (path && !allowed.has(path)) {
+    throw new RDSPError(`extractWhere: filtering on "${path}" is not allowed`);
+  }
 };
 
 export const extractWhere = (
@@ -126,6 +181,10 @@ export const extractWhere = (
 
   if (filter) {
     setWhere(filter);
+  }
+
+  if (options?.filterableFields) {
+    assertFilterable(where, new Set(options.filterableFields));
   }
 
   if (options?.debug) console.debug("extractWhere:where", where);

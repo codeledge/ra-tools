@@ -45,7 +45,13 @@ tracing UI-only packages into the function.
 import { defaultHandler } from "ra-data-simple-prisma/server";
 import { prismaClient } from "../prisma/client"; // <= Your prisma client instance
 
+// Only expose the resources the admin actually needs.
+const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
+
 export default async function handler(req, res) {
+  // The body names the Prisma model, so check it before calling the handler.
+  if (!ADMIN_RESOURCES.has(req.body.resource)) return res.status(404).end();
+
   const result = await defaultHandler(req.body, prismaClient);
   res.json(result);
 }
@@ -57,8 +63,14 @@ import { defaultHandler } from "ra-data-simple-prisma/server";
 import { prismaClient } from "../prisma/client"; // <= Your prisma client instance
 import { NextResponse } from "next/server";
 
+const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
+
 const handler = async (req: Request) => {
   const body = await req.json();
+  if (!ADMIN_RESOURCES.has(body.resource)) {
+    return NextResponse.json({ message: "Not found" }, { status: 404 });
+  }
+
   const result = await defaultHandler(body, prismaClient);
   return NextResponse.json(result);
 };
@@ -82,8 +94,12 @@ import { json, type ActionFunctionArgs } from "@remix-run/node";
 import { defaultHandler, type RaPayload } from "ra-data-simple-prisma/server";
 import { prisma } from "../your/prisma/client";
 
+const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
+
 export const action = async ({ request }: ActionFunctionArgs) => {
   const body = (await request.json()) as RaPayload;
+  if (!ADMIN_RESOURCES.has(body.resource)) throw new Response(null, { status: 404 });
+
   const result = await defaultHandler(body, prisma);
 
   return json(result);
@@ -93,6 +109,39 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 If the route also needs to support `GET` requests from other clients, export a
 separate `loader` and parse its input from the URL rather than calling
 `request.json()`.
+
+### Security
+
+The request body is fully client-controlled. These options keep the server in charge:
+
+- **Allow-list the resources.** The body's `resource` decides which Prisma model is queried, so a client can name any model, `user` included, whatever URL it sends the request to. Check `req.resource` against the resources your admin exposes before calling a handler, as the route examples above do. `getModel` itself only refuses Prisma client internals (`$queryRaw`, `$transaction`...) and inherited property names.
+- **Pagination is required for list queries.** `getListHandler`, `getInfiniteListHandler` and `getManyReferenceHandler` reject requests without pagination, with non-positive or non-integer `page`/`perPage`, or with `perPage` above `maxPerPage` (default `1000`, react-admin's export size). Lower it per handler with `maxPerPage`.
+- **Restrict filters and sorts.** By default any model field can be filtered and sorted, including fields hidden with `omit`/`select` (e.g. `password_hash_startsWith`). Pass `filterableFields` and `sortableFields` to the list handlers to allow only the listed field paths; this also applies to fields inside raw `OR`/`AND`/`NOT` filters. Remember to include the default sort field (usually `id`).
+- **Path safety.** Sort fields, filter keys and reference targets with a `__proto__`, `prototype` or `constructor` segment are rejected (deverything's `setObjectPath` throws).
+
+```ts
+await getListHandler<Prisma.UserFindManyArgs>(req.body, prismaClient, {
+  omit: { password_hash: true },
+  filterableFields: ["email", "role", "organization.name"],
+  sortableFields: ["id", "email", "createdAt"],
+  maxPerPage: 200,
+});
+```
+
+Validation failures throw `RDSPError`, which has a `status` (400 for invalid input, 404 for unknown models). Map it to your HTTP response:
+
+```ts
+import { RDSPError } from "ra-data-simple-prisma/server";
+
+try {
+  return NextResponse.json(await defaultHandler(body, prismaClient));
+} catch (error) {
+  if (error instanceof RDSPError) {
+    return NextResponse.json({ message: error.message }, { status: error.status });
+  }
+  throw error;
+}
+```
 
 ### Bind shared defaults
 
@@ -542,6 +591,8 @@ await updateHandler<Prisma.UserUpdateArgs>(req.body, prismaClient, {
 ```
 
 > **Note:** `omit` and `select` are mutually exclusive in Prisma — passing both will cause a runtime error.
+
+> **Note:** `omit` only removes fields from the response. Omitted fields can still be filtered and sorted on unless you set `filterableFields` / `sortableFields` (see [Security](#security)).
 
 ### Helpers
 
