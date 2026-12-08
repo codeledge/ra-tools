@@ -19,8 +19,6 @@ export type GetManyReferenceOptions<
   debug?: boolean;
   primaryKey?: string;
   resourceToModelMap?: ResourceToModelMap;
-  /** Resource this route serves; requests naming another resource are rejected. */
-  resource?: string;
   transformRow?: (data: any) => any | Promise<any>;
   transformRows?: (rows: any[]) => any[] | Promise<any[]>;
   filterMode?: FilterMode;
@@ -41,12 +39,7 @@ export const getManyReferenceHandler = async <
 ) => {
   const { id, target } = req.params;
   const primaryKey = options?.primaryKey ?? "id";
-  const model = getModel(
-    req,
-    prismaClient,
-    options?.resourceToModelMap,
-    options?.resource,
-  );
+  const model = getModel(req, prismaClient, options?.resourceToModelMap);
   const orderBy = extractOrderBy(req, {
     sortableFields: options?.sortableFields,
   });

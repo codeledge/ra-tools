@@ -9,24 +9,16 @@ const MODEL_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]*$/;
 /**
  * Resolves the Prisma model for a request.
  *
- * `req.resource` comes from the request body, so on its own it lets a client
- * pick any model. Pass `routeResource` (the resource your route serves, e.g.
- * from the URL or hard-coded in a per-resource route) to make the server
- * authoritative: a request naming a different resource is rejected.
+ * `req.resource` comes from the request body, so the client chooses it. Which
+ * resources a route may serve is the app's decision: check `req.resource`
+ * against your own allowlist before calling a handler (see README, Security).
  */
 export const getModel = (
   req: RaPayload,
   prismaClient: PrismaClientOrDynamicClientExtension,
   resourceToModelMap?: ResourceToModelMap,
-  routeResource?: string,
 ) => {
-  if (routeResource !== undefined && req.resource !== routeResource) {
-    throw new RDSPError(
-      `Request resource "${String(req.resource)}" does not match route resource "${routeResource}"`,
-    );
-  }
-
-  const resource = routeResource ?? req.resource;
+  const resource = req.resource;
   const mappedModelName =
     resourceToModelMap &&
     Object.prototype.hasOwnProperty.call(resourceToModelMap, resource)

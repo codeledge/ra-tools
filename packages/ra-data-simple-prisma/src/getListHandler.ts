@@ -20,8 +20,6 @@ export type GetListOptions<Args extends GetListArgs = GetListArgs> = Args & {
   debug?: boolean;
   primaryKey?: string;
   resourceToModelMap?: ResourceToModelMap;
-  /** Resource this route serves; requests naming another resource are rejected. */
-  resource?: string;
   transformRow?: (
     row: any,
     rowIndex: number,
@@ -42,12 +40,7 @@ export const getListHandler = async <Args extends GetListArgs>(
   prismaClient: PrismaClientOrDynamicClientExtension,
   options?: GetListOptions<Args>,
 ) => {
-  const model = getModel(
-    req,
-    prismaClient,
-    options?.resourceToModelMap,
-    options?.resource,
-  );
+  const model = getModel(req, prismaClient, options?.resourceToModelMap);
   const primaryKey = options?.primaryKey ?? "id";
 
   let queryArgs: {

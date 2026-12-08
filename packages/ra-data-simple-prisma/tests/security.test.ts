@@ -1,6 +1,4 @@
 import { afterEach, describe, expect, jest, test } from "@jest/globals";
-import { createHandler } from "../src/createHandler";
-import { defaultHandler } from "../src/defaultHandler";
 import { extractOrderBy } from "../src/extractOrderBy";
 import { extractSkipTake } from "../src/extractSkipTake";
 import { extractWhere } from "../src/extractWhere";
@@ -87,39 +85,7 @@ describe("prototype pollution", () => {
   });
 });
 
-describe("route-bound resource", () => {
-  const prisma = { post: makeModel(), user: makeModel() } as any;
-
-  test("rejects a body resource that differs from the route resource", () => {
-    const req = listReq({}, "user");
-    expect(() => getModel(req, prisma, undefined, "post")).toThrow(
-      'Request resource "user" does not match route resource "post"',
-    );
-  });
-
-  test("defaultHandler enforces options.resource", async () => {
-    await expect(
-      defaultHandler(listReq({}, "user"), prisma, { resource: "post" }),
-    ).rejects.toThrow("does not match route resource");
-    expect(prisma.user.findMany).not.toHaveBeenCalled();
-  });
-
-  test("handlers enforce options.resource", async () => {
-    await expect(
-      createHandler(
-        { method: "create", resource: "user", params: { data: {} } },
-        prisma,
-        { resource: "post" },
-      ),
-    ).rejects.toThrow("does not match route resource");
-    expect(prisma.user.create).not.toHaveBeenCalled();
-  });
-
-  test("a matching resource is accepted", async () => {
-    await defaultHandler(listReq({}, "post"), prisma, { resource: "post" });
-    expect(prisma.post.findMany).toHaveBeenCalled();
-  });
-
+describe("model resolution", () => {
   test.each([["$queryRawUnsafe"], ["$transaction"], ["constructor"], ["toString"], ["__proto__"]])(
     "client internals like %s are never resolved as models",
     (resource) => {

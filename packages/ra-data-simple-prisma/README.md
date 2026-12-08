@@ -49,12 +49,10 @@ import { prismaClient } from "../prisma/client"; // <= Your prisma client instan
 const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
 
 export default async function handler(req, res) {
-  const resource = String(req.query.resource);
-  if (!ADMIN_RESOURCES.has(resource)) return res.status(404).end();
+  // The body names the Prisma model, so check it before calling the handler.
+  if (!ADMIN_RESOURCES.has(req.body.resource)) return res.status(404).end();
 
-  // `resource` binds the handler to the route: a body naming another
-  // resource is rejected instead of being used to pick the Prisma model.
-  const result = await defaultHandler(req.body, prismaClient, { resource });
+  const result = await defaultHandler(req.body, prismaClient);
   res.json(result);
 }
 
@@ -67,17 +65,13 @@ import { NextResponse } from "next/server";
 
 const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
 
-const handler = async (
-  req: Request,
-  { params }: { params: Promise<{ resource: string }> },
-) => {
-  const { resource } = await params;
-  if (!ADMIN_RESOURCES.has(resource)) {
+const handler = async (req: Request) => {
+  const body = await req.json();
+  if (!ADMIN_RESOURCES.has(body.resource)) {
     return NextResponse.json({ message: "Not found" }, { status: 404 });
   }
 
-  const body = await req.json();
-  const result = await defaultHandler(body, prismaClient, { resource });
+  const result = await defaultHandler(body, prismaClient);
   return NextResponse.json(result);
 };
 
@@ -102,12 +96,11 @@ import { prisma } from "../your/prisma/client";
 
 const ADMIN_RESOURCES = new Set(["post", "tag", "comment"]);
 
-export const action = async ({ request, params }: ActionFunctionArgs) => {
-  const resource = params["*"] ?? "";
-  if (!ADMIN_RESOURCES.has(resource)) throw new Response(null, { status: 404 });
-
+export const action = async ({ request }: ActionFunctionArgs) => {
   const body = (await request.json()) as RaPayload;
-  const result = await defaultHandler(body, prisma, { resource });
+  if (!ADMIN_RESOURCES.has(body.resource)) throw new Response(null, { status: 404 });
+
+  const result = await defaultHandler(body, prisma);
 
   return json(result);
 };
@@ -121,14 +114,13 @@ separate `loader` and parse its input from the URL rather than calling
 
 The request body is fully client-controlled. These options keep the server in charge:
 
-- **Bind each route to its resource.** Pass `resource` (to `defaultHandler`, any handler, or a `bind*Handler`). The body's `resource` must then match, otherwise an `RDSPError` is thrown. Without it, the body decides which Prisma model is queried, so a request sent to `/api/post` could read `user`. In catch-all routes, check the URL resource against your own allow-list first.
+- **Allow-list the resources.** The body's `resource` decides which Prisma model is queried, so a client can name any model, `user` included, whatever URL it sends the request to. Check `req.resource` against the resources your admin exposes before calling a handler, as the route examples above do. `getModel` itself only refuses Prisma client internals (`$queryRaw`, `$transaction`...) and inherited property names.
 - **Pagination is required for list queries.** `getListHandler`, `getInfiniteListHandler` and `getManyReferenceHandler` reject requests without pagination, with non-positive or non-integer `page`/`perPage`, or with `perPage` above `maxPerPage` (default `1000`, react-admin's export size). Lower it per handler with `maxPerPage`.
 - **Restrict filters and sorts.** By default any model field can be filtered and sorted, including fields hidden with `omit`/`select` (e.g. `password_hash_startsWith`). Pass `filterableFields` and `sortableFields` to the list handlers to allow only the listed field paths; this also applies to fields inside raw `OR`/`AND`/`NOT` filters. Remember to include the default sort field (usually `id`).
 - **Path safety.** Sort fields, filter keys and reference targets must be plain identifiers; `__proto__`, `prototype` and `constructor` segments are rejected.
 
 ```ts
 await getListHandler<Prisma.UserFindManyArgs>(req.body, prismaClient, {
-  resource: "user",
   omit: { password_hash: true },
   filterableFields: ["email", "role", "organization.name"],
   sortableFields: ["id", "email", "createdAt"],
@@ -142,7 +134,7 @@ Validation failures throw `RDSPError`, which has a `status` (400 for invalid inp
 import { RDSPError } from "ra-data-simple-prisma/server";
 
 try {
-  return NextResponse.json(await defaultHandler(body, prismaClient, { resource }));
+  return NextResponse.json(await defaultHandler(body, prismaClient));
 } catch (error) {
   if (error instanceof RDSPError) {
     return NextResponse.json({ message: error.message }, { status: error.status });
