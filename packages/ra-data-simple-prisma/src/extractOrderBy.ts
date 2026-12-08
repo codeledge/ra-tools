@@ -1,5 +1,5 @@
+import { setObjectPath } from "deverything";
 import { GetListRequest, GetManyReferenceRequest } from "./Http";
-import { setSafePath } from "./lib/safePath";
 import { RDSPError } from "./RDSPError";
 
 export type ExtractOrderByOptions = {
@@ -32,7 +32,7 @@ export const extractOrderBy = (
       if (options?.sortableFields && !options.sortableFields.includes(field)) {
         throw new RDSPError(`${CONTEXT}: sorting on "${field}" is not allowed`);
       }
-      setSafePath(orderBy, field, direction, CONTEXT);
+      setObjectPath(orderBy, field, direction);
     }
   }
 

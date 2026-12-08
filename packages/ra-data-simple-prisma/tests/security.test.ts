@@ -51,7 +51,7 @@ describe("prototype pollution", () => {
   ])("sort field %s is rejected", (field) => {
     expect(() =>
       extractOrderBy(listReq({ sort: { field, order: "ASC" } })),
-    ).toThrow(RDSPError);
+    ).toThrow("unsafe path");
     expect(isPolluted()).toBe(false);
   });
 
@@ -61,10 +61,14 @@ describe("prototype pollution", () => {
     [{ "a.__proto__.polluted_gte": 1 }],
     [{ "a.constructor.prototype.polluted": 1 }],
     [{ nested: { "b.__proto__.polluted": 1 } }],
-    [{ OR: [{ __proto__x: 1, "a.b": 1 }] }],
   ])("filter %j is rejected", (filter) => {
-    expect(() => extractWhere(listReq({ filter }))).toThrow(RDSPError);
+    expect(() => extractWhere(listReq({ filter }))).toThrow("unsafe path");
     expect(isPolluted()).toBe(false);
+  });
+
+  test("raw OR fragments with non-identifier keys are rejected", () => {
+    const filter = { OR: [{ __proto__x: 1, "a.b": 1 }] };
+    expect(() => extractWhere(listReq({ filter }))).toThrow(RDSPError);
   });
 
   test("raw OR fragments with a __proto__ key are rejected", () => {
@@ -206,7 +210,7 @@ describe("getManyReference scope", () => {
     };
     await expect(
       getManyReferenceHandler(req, { comment: makeModel() } as any),
-    ).rejects.toThrow(RDSPError);
+    ).rejects.toThrow("unsafe path");
     expect(isPolluted()).toBe(false);
   });
 });

@@ -1,9 +1,9 @@
+import { setObjectPath } from "deverything";
 import { extractOrderBy } from "./extractOrderBy";
 import { extractRequiredSkipTake } from "./extractRequiredSkipTake";
 import { extractWhere, FilterMode } from "./extractWhere";
 import { getModel, type ResourceToModelMap } from "./getModel";
 import { GetManyReferenceRequest } from "./Http";
-import { setSafePath } from "./lib/safePath";
 import { mapPrimaryKeyToId } from "./mapPrimaryKeyToId";
 import { PrismaClientOrDynamicClientExtension } from "./PrismaClientTypes";
 
@@ -52,7 +52,7 @@ export const getManyReferenceHandler = async <
   // The reference scope must never be overridden by the request filter, so
   // the two are combined with AND instead of being shallow-merged.
   const scope = {};
-  setSafePath(scope, target, id, "getManyReferenceHandler");
+  setObjectPath(scope, target, id);
   const where = Object.keys(requestWhere).length
     ? { AND: [scope, requestWhere] }
     : scope;

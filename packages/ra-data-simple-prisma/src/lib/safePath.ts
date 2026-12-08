@@ -1,4 +1,3 @@
-import { setObjectPath } from "deverything";
 import { RDSPError } from "../RDSPError";
 
 // Segments that would let a request reach Object.prototype via a path walk.
@@ -17,28 +16,4 @@ export const assertSafePathSegment = (segment: unknown, context: string) => {
   if (!isSafePathSegment(segment)) {
     throw new RDSPError(`${context}: invalid field name "${String(segment)}"`);
   }
-};
-
-export const splitSafePath = (path: unknown, context: string): string[] => {
-  if (typeof path !== "string" || path === "") {
-    throw new RDSPError(`${context}: invalid field path "${String(path)}"`);
-  }
-  const segments = path.split(".");
-  segments.forEach((segment) => assertSafePathSegment(segment, context));
-  return segments;
-};
-
-/**
- * Sets `value` at a dot-separated `path` on `target`. Every segment is
- * validated first, so request-supplied paths can't write to Object.prototype
- * through `deverything.setObjectPath`.
- */
-export const setSafePath = (
-  target: Record<string, unknown>,
-  path: string,
-  value: unknown,
-  context: string,
-) => {
-  splitSafePath(path, context);
-  setObjectPath(target, path, value);
 };

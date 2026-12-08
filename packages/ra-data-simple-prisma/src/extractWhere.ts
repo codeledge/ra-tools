@@ -1,7 +1,13 @@
-import { PlainObject, isArray, isObject, isString } from "deverything";
+import {
+  PlainObject,
+  isArray,
+  isObject,
+  isString,
+  setObjectPath,
+} from "deverything";
 import { GetListRequest, GetManyReferenceRequest } from "./Http";
 import { isNotField } from "./lib/isNotField";
-import { assertSafePathSegment, setSafePath } from "./lib/safePath";
+import { assertSafePathSegment } from "./lib/safePath";
 import { RDSPError } from "./RDSPError";
 
 const prismaOperators = [
@@ -146,7 +152,7 @@ export const extractWhere = (
               validateRawWhere({ [operator]: value }, wherePath);
             }
           }
-          setSafePath(where, wherePath + `.${operator}`, value, CONTEXT);
+          setObjectPath(where, wherePath + `.${operator}`, value);
           return true;
         }
       });
@@ -162,7 +168,7 @@ export const extractWhere = (
         const [wherePath] = filterPath.split(/(_enum|_exact|_eq)$/);
         assertFilterable(wherePath);
         if (isObject(value)) validateRawWhere(value, wherePath);
-        setSafePath(where, wherePath, value, CONTEXT);
+        setObjectPath(where, wherePath, value);
       } else if (field.endsWith(`_pgjson`)) {
         const [wherePath] = filterPath.split("_pgjson");
 
@@ -171,13 +177,13 @@ export const extractWhere = (
         const { path, equals } = formatPrismaPostgresNestedJsonFilter(value);
         if (path.length && equals) {
           assertFilterable(wherePath);
-          setSafePath(where, wherePath, { path, equals }, CONTEXT); // TODO: allow operators
+          setObjectPath(where, wherePath, { path, equals }); // TODO: allow operators
         }
       } else if (field.endsWith(`_trueOnly`)) {
         const [wherePath] = filterPath.split("_trueOnly");
         if (value === true) {
           assertFilterable(wherePath);
-          setSafePath(where, wherePath, true, CONTEXT);
+          setObjectPath(where, wherePath, true);
         }
         // else, ignore the filter
       } else if (field === "q") {
@@ -199,26 +205,21 @@ export const extractWhere = (
       ) {
         assertFilterable(filterPath);
         if (isObject(value) || isArray(value)) validateRawWhere(value, filterPath);
-        setSafePath(where, filterPath, value, CONTEXT);
+        setObjectPath(where, filterPath, value);
       } else if (LOGICAL_OPERATORS.has(field)) {
         if (isArray(value) && value.every((item) => isObject(item))) {
           validateRawWhere(value, currentFilterPath);
-          setSafePath(where, filterPath, value, CONTEXT);
+          setObjectPath(where, filterPath, value);
         }
       } else if (isArray(value)) {
         assertFilterable(filterPath);
-        setSafePath(where, filterPath, { in: value }, CONTEXT);
+        setObjectPath(where, filterPath, { in: value });
       } else if (isString(value)) {
         assertFilterable(filterPath);
-        setSafePath(
-          where,
-          filterPath,
-          {
-            contains: value,
-            mode: options?.filterMode,
-          },
-          CONTEXT,
-        );
+        setObjectPath(where, filterPath, {
+          contains: value,
+          mode: options?.filterMode,
+        });
       } else if (isObject(value)) {
         setWhere(value, filterPath); // Recursively handle nested objects
       } else {
