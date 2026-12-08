@@ -2,7 +2,7 @@ import { AuthProvider } from "react-admin";
 import { signOut } from "next-auth/react";
 import { Session } from "next-auth";
 import { permissionsConfig } from "./permissions";
-import { canAccess, Action, actions } from "ra-data-simple-prisma";
+import { canAccess, Action, actions } from "ra-data-simple-prisma/server";
 
 export const authProvider = (session?: Session | null): AuthProvider => ({
   login: (_params) => {

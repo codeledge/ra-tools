@@ -14,14 +14,13 @@
     "postinstall": "prisma generate"
   },
   "dependencies": {
-    "@prisma/client": "^6.8.2"
-  },
-  "prisma": {
-    "seed": "ts-node --compiler-options {\"module\":\"CommonJS\"} prisma/seed.ts"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
+    "dotenv": "^17.2.3",
     "jest": "^29.7.0",
-    "prisma": "^6.8.2",
+    "prisma": "^7.10.1",
     "tsup": "^8.4.0",
     "typescript": "^5.8.3"
   }

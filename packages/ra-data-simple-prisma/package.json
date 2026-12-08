@@ -69,6 +69,7 @@
     "@babel/preset-env": "^7.29.0",
     "@babel/preset-typescript": "^7.28.5",
     "@changesets/cli": "^2.30.0",
+    "@prisma/client": "^7.10.1",
     "@types/jest": "^30.0.0",
     "@types/node": "^25.2.3",
     "eslint-config-custom": "workspace:*",

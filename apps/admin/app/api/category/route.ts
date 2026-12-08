@@ -2,9 +2,10 @@ import { prismaClient, prismaReadClient } from "db";
 import {
   getInfiniteListHandler,
   getManyHandler,
+  getManyReferenceHandler,
   getOneHandler,
   updateHandler,
-} from "ra-data-simple-prisma";
+} from "ra-data-simple-prisma/server";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { apiHandler } from "../apiHandler";
@@ -49,6 +50,14 @@ const route = apiHandler(
           raPayload,
           prismaReadClient
         );
+        return NextResponse.json(result);
+      }
+      case "getManyReference": {
+        const result =
+          await getManyReferenceHandler<Prisma.CategoryFindManyArgs>(
+            raPayload,
+            prismaReadClient
+          );
         return NextResponse.json(result);
       }
       default: {
