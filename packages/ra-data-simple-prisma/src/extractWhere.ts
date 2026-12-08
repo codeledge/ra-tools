@@ -7,7 +7,6 @@ import {
 } from "deverything";
 import { GetListRequest, GetManyReferenceRequest } from "./Http";
 import { isNotField } from "./lib/isNotField";
-import { assertSafePathSegment } from "./lib/safePath";
 import { RDSPError } from "./RDSPError";
 
 const prismaOperators = [
@@ -28,39 +27,16 @@ const prismaOperators = [
   "NOT",
 ];
 
-const LOGICAL_OPERATORS = new Set(["AND", "OR", "NOT"]);
-
-// Relation filters: their value is a where object on the related model.
-const RELATION_OPERATORS = new Set(["some", "every", "none", "is", "isNot"]);
-
-// Scalar/list/json filters: their value applies to the field they sit on.
-const FIELD_OPERATORS = new Set([
-  "equals",
-  "in",
-  "notIn",
-  "lt",
-  "lte",
-  "gt",
-  "gte",
-  "contains",
-  "startsWith",
-  "endsWith",
-  "mode",
-  "not",
-  "search",
-  "has",
-  "hasEvery",
-  "hasSome",
-  "isEmpty",
-  "isSet",
-  "path",
-  "string_contains",
-  "string_starts_with",
-  "string_ends_with",
-  "array_contains",
-  "array_starts_with",
-  "array_ends_with",
-]);
+// Every Prisma where key that is not a field: an operator keeps the path of the
+// field it sits on, so `{ author: { is: { name: { contains } } } }` checks "author.name".
+const WHERE_OPERATORS = new Set(
+  (
+    "AND OR NOT some every none is isNot equals in notIn lt lte gt gte contains " +
+    "startsWith endsWith mode not search has hasEvery hasSome isEmpty isSet path " +
+    "string_contains string_starts_with string_ends_with array_contains " +
+    "array_starts_with array_ends_with"
+  ).split(" "),
+);
 
 export type FilterMode = "insensitive" | "default" | undefined;
 
@@ -69,14 +45,35 @@ export type ExtractWhereOptions = {
   debug?: boolean;
   /**
    * Field paths the client may filter on, e.g. `["title", "author.name"]`.
-   * When set, any filter touching another field is rejected with an
-   * RDSPError, including fields referenced inside raw `OR`/`AND`/`NOT`
-   * filters. When unset, every field of the model is filterable.
+   * When set, a filter on any other field, raw `OR`/`AND`/`NOT` included, is
+   * rejected with an RDSPError. When unset, every field is filterable.
    */
   filterableFields?: string[];
 };
 
-const CONTEXT = "extractWhere";
+// Throws when the built where touches a field path outside `allowed`.
+const assertFilterable = (
+  value: unknown,
+  allowed: Set<string>,
+  path?: string,
+): void => {
+  if (isArray(value)) {
+    value.forEach((item) => assertFilterable(item, allowed, path));
+  } else if (isObject(value) && Object.keys(value).length) {
+    Object.entries(value).forEach(([key, nested]) => {
+      const isOperator =
+        WHERE_OPERATORS.has(key) &&
+        (path || ["AND", "OR", "NOT"].includes(key));
+      assertFilterable(
+        nested,
+        allowed,
+        isOperator ? path : path ? `${path}.${key}` : key,
+      );
+    });
+  } else if (path && !allowed.has(path)) {
+    throw new RDSPError(`extractWhere: filtering on "${path}" is not allowed`);
+  }
+};
 
 export const extractWhere = (
   req: GetListRequest | GetManyReferenceRequest,
@@ -85,50 +82,6 @@ export const extractWhere = (
   const { filter } = req.params;
 
   const where = {};
-
-  const allowedFields = options?.filterableFields
-    ? new Set(options.filterableFields)
-    : undefined;
-
-  const assertFilterable = (fieldPath: string) => {
-    if (allowedFields && !allowedFields.has(fieldPath)) {
-      throw new RDSPError(`${CONTEXT}: filtering on "${fieldPath}" is not allowed`);
-    }
-  };
-
-  const joinPath = (base: string | undefined, segment: string) =>
-    base ? `${base}.${segment}` : segment;
-
-  // Walks a raw Prisma where fragment (sent verbatim by the client, e.g. inside
-  // OR/AND/NOT) to reject unsafe keys and fields outside the allowlist.
-  const validateRawWhere = (value: unknown, fieldPath: string | undefined) => {
-    if (isArray(value)) {
-      value.forEach((item) => validateRawWhere(item, fieldPath));
-      return;
-    }
-    if (!isObject(value)) {
-      if (fieldPath) assertFilterable(fieldPath);
-      return;
-    }
-
-    const entries = Object.entries(value);
-    if (!entries.length && fieldPath) assertFilterable(fieldPath);
-
-    entries.forEach(([key, nested]) => {
-      assertSafePathSegment(key, CONTEXT);
-      if (LOGICAL_OPERATORS.has(key) || RELATION_OPERATORS.has(key)) {
-        validateRawWhere(nested, fieldPath);
-      } else if (FIELD_OPERATORS.has(key)) {
-        if (!fieldPath) {
-          throw new RDSPError(`${CONTEXT}: operator "${key}" needs a field`);
-        }
-        assertFilterable(fieldPath);
-        if (key === "not" && isObject(nested)) validateRawWhere(nested, fieldPath);
-      } else {
-        validateRawWhere(nested, joinPath(fieldPath, key));
-      }
-    });
-  };
 
   const setWhere = (filter: PlainObject, currentFilterPath?: string) => {
     Object.entries(filter).forEach(([field, value]) => {
@@ -139,19 +92,13 @@ export const extractWhere = (
         //react-admin does send empty strings in empty filters :(
         return;
 
-      const filterPath = joinPath(currentFilterPath, field);
+      const filterPath = currentFilterPath
+        ? `${currentFilterPath}.${field}`
+        : field;
 
       const hasPrismaOperator = prismaOperators.some((operator) => {
         if (field.endsWith(`_${operator}`)) {
           const [wherePath] = filterPath.split(`_${operator}`);
-          if (LOGICAL_OPERATORS.has(operator)) {
-            validateRawWhere(value, wherePath);
-          } else {
-            assertFilterable(wherePath);
-            if (isObject(value) || isArray(value)) {
-              validateRawWhere({ [operator]: value }, wherePath);
-            }
-          }
           setObjectPath(where, wherePath + `.${operator}`, value);
           return true;
         }
@@ -166,8 +113,6 @@ export const extractWhere = (
         field.endsWith(`_eq`)
       ) {
         const [wherePath] = filterPath.split(/(_enum|_exact|_eq)$/);
-        assertFilterable(wherePath);
-        if (isObject(value)) validateRawWhere(value, wherePath);
         setObjectPath(where, wherePath, value);
       } else if (field.endsWith(`_pgjson`)) {
         const [wherePath] = filterPath.split("_pgjson");
@@ -176,13 +121,11 @@ export const extractWhere = (
         // https://www.prisma.io/docs/concepts/components/prisma-client/working-with-fields/working-with-json-fields#filter-on-object-property
         const { path, equals } = formatPrismaPostgresNestedJsonFilter(value);
         if (path.length && equals) {
-          assertFilterable(wherePath);
           setObjectPath(where, wherePath, { path, equals }); // TODO: allow operators
         }
       } else if (field.endsWith(`_trueOnly`)) {
         const [wherePath] = filterPath.split("_trueOnly");
         if (value === true) {
-          assertFilterable(wherePath);
           setObjectPath(where, wherePath, true);
         }
         // else, ignore the filter
@@ -203,19 +146,14 @@ export const extractWhere = (
         typeof value === "boolean" ||
         value === null // if the client sends null, than that is also a valid (exact) filter!
       ) {
-        assertFilterable(filterPath);
-        if (isObject(value) || isArray(value)) validateRawWhere(value, filterPath);
         setObjectPath(where, filterPath, value);
-      } else if (LOGICAL_OPERATORS.has(field)) {
+      } else if (["OR", "AND", "NOT"].includes(field)) {
         if (isArray(value) && value.every((item) => isObject(item))) {
-          validateRawWhere(value, currentFilterPath);
           setObjectPath(where, filterPath, value);
         }
       } else if (isArray(value)) {
-        assertFilterable(filterPath);
         setObjectPath(where, filterPath, { in: value });
       } else if (isString(value)) {
-        assertFilterable(filterPath);
         setObjectPath(where, filterPath, {
           contains: value,
           mode: options?.filterMode,
@@ -230,6 +168,10 @@ export const extractWhere = (
 
   if (filter) {
     setWhere(filter);
+  }
+
+  if (options?.filterableFields) {
+    assertFilterable(where, new Set(options.filterableFields));
   }
 
   if (options?.debug) console.debug("extractWhere:where", where);

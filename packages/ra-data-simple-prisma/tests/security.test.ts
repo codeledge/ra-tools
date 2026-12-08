@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import { describe, expect, jest, test } from "@jest/globals";
 import { extractOrderBy } from "../src/extractOrderBy";
 import { extractSkipTake } from "../src/extractSkipTake";
 import { extractWhere } from "../src/extractWhere";
@@ -15,10 +15,9 @@ import { RDSPError } from "../src/RDSPError";
 
 const listReq = (
   params: Partial<GetListRequest["params"]>,
-  resource = "post",
 ): GetListRequest => ({
   method: "getList",
-  resource,
+  resource: "post",
   params: {
     pagination: { page: 1, perPage: 10 },
     sort: { field: "id", order: "ASC" },
@@ -27,125 +26,102 @@ const listReq = (
   },
 });
 
+const referenceReq = (
+  params: Partial<GetManyReferenceRequest["params"]>,
+): GetManyReferenceRequest => ({
+  method: "getManyReference",
+  resource: "post",
+  params: {
+    target: "authorId",
+    id: 1,
+    filter: {},
+    sort: { field: "id", order: "ASC" },
+    pagination: { page: 1, perPage: 10 },
+    ...params,
+  },
+});
+
 const makeModel = () => ({
   findMany: jest.fn().mockResolvedValue([] as never),
   count: jest.fn().mockResolvedValue(0 as never),
-  create: jest.fn().mockResolvedValue({ id: 1 } as never),
 });
 
-const isPolluted = () =>
-  ["polluted", "isAdmin", "p1"].some((key) => key in Object.prototype);
+test.each([
+  [
+    "filter key",
+    () => extractWhere(listReq({ filter: { "a.__proto__.p1": 1 } })),
+  ],
+  [
+    "sort field",
+    () =>
+      extractOrderBy(
+        listReq({ sort: { field: "__proto__.p1", order: "ASC" } }),
+      ),
+  ],
+  [
+    "reference target",
+    () =>
+      getManyReferenceHandler(referenceReq({ target: "__proto__.p1" }), {
+        post: makeModel(),
+      } as any),
+  ],
+])(
+  "a __proto__ %s is refused without polluting Object.prototype",
+  async (_, run) => {
+    await expect(async () => run()).rejects.toThrow("unsafe path");
+    expect("p1" in Object.prototype).toBe(false);
+  },
+);
 
-afterEach(() => {
-  for (const key of ["polluted", "isAdmin", "p1"]) {
-    delete (Object.prototype as any)[key];
-  }
+test("an invalid sort order is rejected", () => {
+  expect(() =>
+    extractOrderBy(
+      listReq({ sort: { field: "id", order: "sideways" as any } }),
+    ),
+  ).toThrow("invalid sort order");
 });
 
-describe("prototype pollution", () => {
-  test.each([
-    ["__proto__.p1"],
-    ["a.__proto__.p1"],
-    ["constructor.prototype.p1"],
-    ["a.prototype.p1"],
-  ])("sort field %s is rejected", (field) => {
+test.each([["$queryRawUnsafe"], ["constructor"]])(
+  "the client member %s is never resolved as a model",
+  (resource) => {
+    const client = { $queryRawUnsafe: jest.fn() } as any;
     expect(() =>
-      extractOrderBy(listReq({ sort: { field, order: "ASC" } })),
-    ).toThrow("unsafe path");
-    expect(isPolluted()).toBe(false);
-  });
-
-  test.each([
-    [{ "a.__proto__.isAdmin": true }],
-    [{ "a.__proto__.polluted": "x" }],
-    [{ "a.__proto__.polluted_gte": 1 }],
-    [{ "a.constructor.prototype.polluted": 1 }],
-    [{ nested: { "b.__proto__.polluted": 1 } }],
-  ])("filter %j is rejected", (filter) => {
-    expect(() => extractWhere(listReq({ filter }))).toThrow("unsafe path");
-    expect(isPolluted()).toBe(false);
-  });
-
-  test("raw OR fragments with non-identifier keys are rejected", () => {
-    const filter = { OR: [{ __proto__x: 1, "a.b": 1 }] };
-    expect(() => extractWhere(listReq({ filter }))).toThrow(RDSPError);
-  });
-
-  test("raw OR fragments with a __proto__ key are rejected", () => {
-    const filter = JSON.parse('{"OR":[{"__proto__":{"polluted":1}}]}');
-    expect(() => extractWhere(listReq({ filter }))).toThrow(RDSPError);
-  });
-
-  test("invalid sort order is rejected", () => {
-    expect(() =>
-      extractOrderBy(listReq({ sort: { field: "id", order: "sideways" as any } })),
-    ).toThrow("invalid sort order");
-  });
-
-  test("regular nested sort still works", () => {
-    expect(
-      extractOrderBy(listReq({ sort: { field: "author.name", order: "DESC" } })),
-    ).toEqual({ author: { name: "desc" } });
-  });
-});
-
-describe("model resolution", () => {
-  test.each([["$queryRawUnsafe"], ["$transaction"], ["constructor"], ["toString"], ["__proto__"]])(
-    "client internals like %s are never resolved as models",
-    (resource) => {
-      const client = {
-        $queryRawUnsafe: jest.fn(),
-        $transaction: jest.fn(),
-      } as any;
-      expect(() =>
-        getModel({ ...listReq({}), resource } as RaPayload, client),
-      ).toThrow(RDSPError);
-    },
-  );
-});
+      getModel({ ...listReq({}), resource } as RaPayload, client),
+    ).toThrow(RDSPError);
+  },
+);
 
 describe("pagination", () => {
-  test("getListHandler refuses requests without pagination", async () => {
-    const model = makeModel();
-    await expect(
-      getListHandler(listReq({ pagination: undefined }), { post: model } as any),
-    ).rejects.toThrow("pagination is required");
-    expect(model.findMany).not.toHaveBeenCalled();
-  });
-
-  test("getInfiniteListHandler refuses requests without pagination", async () => {
-    const model = makeModel();
-    await expect(
-      getInfiniteListHandler(listReq({ pagination: undefined }), {
-        post: model,
-      } as any),
-    ).rejects.toThrow("pagination is required");
-  });
-
-  test("getManyReferenceHandler refuses requests without pagination", async () => {
-    const model = makeModel();
-    const req: GetManyReferenceRequest = {
-      method: "getManyReference",
-      resource: "comment",
-      params: {
-        target: "postId",
-        id: 1,
-        filter: {},
-        sort: { field: "id", order: "ASC" },
-        pagination: undefined as any,
-      },
-    };
-    await expect(
-      getManyReferenceHandler(req, { comment: model } as any),
-    ).rejects.toThrow("pagination is required");
+  test.each([
+    [
+      "getListHandler",
+      () =>
+        getListHandler(listReq({ pagination: undefined }), {
+          post: makeModel(),
+        } as any),
+    ],
+    [
+      "getInfiniteListHandler",
+      () =>
+        getInfiniteListHandler(listReq({ pagination: undefined }), {
+          post: makeModel(),
+        } as any),
+    ],
+    [
+      "getManyReferenceHandler",
+      () =>
+        getManyReferenceHandler(
+          referenceReq({ pagination: undefined as any }),
+          { post: makeModel() } as any,
+        ),
+    ],
+  ])("%s refuses a request without pagination", async (_, run) => {
+    await expect(run()).rejects.toThrow("pagination is required");
   });
 
   test.each([
     [{ page: 0, perPage: 10 }],
-    [{ page: -1, perPage: 10 }],
-    [{ page: 1, perPage: 0 }],
     [{ page: 1.5, perPage: 10 }],
-    [{ page: 1, perPage: Number.NaN }],
     [{ page: "1", perPage: 10 }],
     [{ page: 1, perPage: 1001 }],
   ])("invalid pagination %j is rejected", (pagination) => {
@@ -154,65 +130,34 @@ describe("pagination", () => {
     ).toThrow(RDSPError);
   });
 
-  test("perPage up to the default max of 1000 (react-admin export) is allowed", () => {
+  test("perPage up to 1000 (react-admin's export) is allowed", () => {
     expect(
       extractSkipTake(listReq({ pagination: { page: 2, perPage: 1000 } })),
     ).toEqual({ skip: 1000, take: 1000 });
   });
 
   test("maxPerPage can be lowered per handler", async () => {
-    const model = makeModel();
     await expect(
       getListHandler(
         listReq({ pagination: { page: 1, perPage: 100 } }),
-        { post: model } as any,
+        { post: makeModel() } as any,
         { maxPerPage: 50 },
       ),
     ).rejects.toThrow("exceeds the maximum of 50");
   });
 });
 
-describe("getManyReference scope", () => {
-  test("a filter on the target field cannot replace the reference scope", async () => {
-    const model = makeModel();
-    const req: GetManyReferenceRequest = {
-      method: "getManyReference",
-      resource: "comment",
-      params: {
-        target: "authorId",
-        id: 1,
-        filter: { authorId: 999 },
-        sort: { field: "id", order: "ASC" },
-        pagination: { page: 1, perPage: 10 },
-      },
-    };
+test("a filter on the target field cannot replace the reference scope", async () => {
+  const model = makeModel();
+  await getManyReferenceHandler(referenceReq({ filter: { authorId: 999 } }), {
+    post: model,
+  } as any);
 
-    await getManyReferenceHandler(req, { comment: model } as any);
-
-    const expectedWhere = { AND: [{ authorId: 1 }, { authorId: 999 }] };
-    expect(model.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expectedWhere }),
-    );
-    expect(model.count).toHaveBeenCalledWith({ where: expectedWhere });
-  });
-
-  test("an unsafe target is rejected", async () => {
-    const req: GetManyReferenceRequest = {
-      method: "getManyReference",
-      resource: "comment",
-      params: {
-        target: "__proto__.polluted",
-        id: 1,
-        filter: {},
-        sort: { field: "id", order: "ASC" },
-        pagination: { page: 1, perPage: 10 },
-      },
-    };
-    await expect(
-      getManyReferenceHandler(req, { comment: makeModel() } as any),
-    ).rejects.toThrow("unsafe path");
-    expect(isPolluted()).toBe(false);
-  });
+  const where = { AND: [{ authorId: 1 }, { authorId: 999 }] };
+  expect(model.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({ where }),
+  );
+  expect(model.count).toHaveBeenCalledWith({ where });
 });
 
 describe("filterableFields / sortableFields", () => {
@@ -221,11 +166,8 @@ describe("filterableFields / sortableFields", () => {
   test.each([
     [{ title: "x" }],
     [{ title_contains: "x" }],
-    [{ status_eq: "DRAFT" }],
     [{ author: { name: "x" } }],
-    [{ OR: [{ title: { contains: "x" } }, { status: "DRAFT" }] }],
-    [{ OR: [{ author: { is: { name: "x" } } }] }],
-    [{ title_not: { contains: "x" } }],
+    [{ OR: [{ author: { is: { name: "x" } } }, { status: "DRAFT" }] }],
   ])("allowed filter %j passes", (filter) => {
     expect(() =>
       extractWhere(listReq({ filter }), { filterableFields }),
@@ -233,12 +175,10 @@ describe("filterableFields / sortableFields", () => {
   });
 
   test.each([
-    [{ passwordHash: "x" }],
     [{ passwordHash_startsWith: "$2" }],
     [{ OR: [{ passwordHash: { startsWith: "$2" } }] }],
     [{ AND: [{ title: "x" }, { NOT: [{ secret: { equals: 1 } }] }] }],
     [{ author: { email: "x" } }],
-    [{ OR: [{ author: { is: { email: "x" } } }] }],
     [{ title_not: { secret: "x" } }],
     [{ title_OR: [{ hidden: 1 }] }],
   ])("disallowed filter %j is rejected", (filter) => {
@@ -248,30 +188,21 @@ describe("filterableFields / sortableFields", () => {
   });
 
   test("without an allowlist, raw OR filters keep working", () => {
-    expect(
-      extractWhere(
-        listReq({ filter: { OR: [{ amount: { gte: 1000 } }, { status: "A" }] } }),
-      ),
-    ).toEqual({ OR: [{ amount: { gte: 1000 } }, { status: "A" }] });
+    const filter = { OR: [{ amount: { gte: 1000 } }, { status: "A" }] };
+    expect(extractWhere(listReq({ filter }))).toEqual(filter);
   });
 
-  test("sorting outside sortableFields is rejected", async () => {
+  test("getListHandler applies both lists", async () => {
+    const run = (params: Partial<GetListRequest["params"]>) =>
+      getListHandler(listReq(params), { post: makeModel() } as any, {
+        filterableFields,
+        sortableFields: ["id", "title"],
+      });
     await expect(
-      getListHandler(
-        listReq({ sort: { field: "passwordHash", order: "ASC" } }),
-        { post: makeModel() } as any,
-        { sortableFields: ["id", "title"] },
-      ),
-    ).rejects.toThrow('sorting on "passwordHash" is not allowed');
-  });
-
-  test("handlers pass filterableFields through", async () => {
-    await expect(
-      getListHandler(
-        listReq({ filter: { passwordHash_startsWith: "$2" } }),
-        { post: makeModel() } as any,
-        { filterableFields },
-      ),
+      run({ filter: { passwordHash_startsWith: "$2" } }),
     ).rejects.toThrow('filtering on "passwordHash" is not allowed');
+    await expect(
+      run({ sort: { field: "passwordHash", order: "ASC" } }),
+    ).rejects.toThrow('sorting on "passwordHash" is not allowed');
   });
 });

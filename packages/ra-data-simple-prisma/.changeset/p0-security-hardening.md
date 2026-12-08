@@ -4,7 +4,7 @@
 
 Security hardening of the server handlers.
 
-- Fix prototype pollution: sort fields, filter keys (including dotted keys) and `getManyReference` targets with a `__proto__`, `prototype` or `constructor` segment are rejected. Keys inside raw `OR`/`AND`/`NOT` filters must be plain identifiers.
+- Fix prototype pollution: sort fields, filter keys (including dotted keys) and `getManyReference` targets with a `__proto__`, `prototype` or `constructor` segment are rejected.
 - `getModel` refuses `$`-prefixed client methods (`$queryRawUnsafe`, `$transaction`...) and inherited property names, so a request body can no longer resolve them as a model.
 - `getManyReferenceHandler` combines the reference scope and the request filter with `AND`, so a filter on the target field can no longer replace the scope.
 - New `filterableFields` and `sortableFields` options on the list handlers to allow-list filterable/sortable field paths (also enforced inside raw `OR`/`AND`/`NOT`). Sort order must be `asc`/`desc`.
