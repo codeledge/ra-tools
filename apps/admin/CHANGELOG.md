@@ -1,5 +1,14 @@
 # admin
 
+## 0.0.8
+
+### Patch Changes
+
+- Updated dependencies
+- Updated dependencies
+- Updated dependencies [6066963]
+  - ra-data-simple-prisma@9.0.0
+
 ## 0.0.7
 
 ### Patch Changes
