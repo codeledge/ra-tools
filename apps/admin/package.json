@@ -13,7 +13,6 @@
     "@babel/core": "7.26.10",
     "@mui/icons-material": "^5.15.14",
     "@mui/material": "^5.15.14",
-    "@mui/styles": "^5.15.14",
     "@prisma/extension-read-replicas": "^0.5.0",
     "axios": "^1.13.2",
     "db": "workspace:*",
@@ -22,16 +21,16 @@
     "next-auth": "^4.24.11",
     "next-auth-prisma-adapter": "workspace:*",
     "ra-data-simple-prisma": "workspace:*",
-    "react": "18.3.1",
-    "react-admin": "^5.7.2",
-    "react-dom": "18.3.1",
+    "react": "19.3.1",
+    "react-admin": "^5.14.1",
+    "react-dom": "19.3.1",
     "react-json-view-lite": "^2.4.1"
   },
   "devDependencies": {
     "@types/lodash": "^4.17.16",
     "@types/node": "22.14.1",
-    "@types/react": "18.3.12",
-    "@types/react-dom": "18.3.1",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
     "eslint-config-custom": "workspace:*",
     "typescript": "5.8.3"
   }
