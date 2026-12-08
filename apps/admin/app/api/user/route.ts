@@ -2,7 +2,7 @@ import {
   defaultHandler,
   getOneHandler,
   updateHandler,
-} from "ra-data-simple-prisma";
+} from "ra-data-simple-prisma/server";
 import { prismaClient } from "db";
 import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";

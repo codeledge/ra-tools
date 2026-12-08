@@ -4,7 +4,7 @@ import {
   RaPayload,
   ReactAdminFetchActions,
   fetchActionToAction,
-} from "ra-data-simple-prisma";
+} from "ra-data-simple-prisma/server";
 import { authProvider } from "../providers/authProvider";
 
 export const checkAccess = async (payload: RaPayload) => {

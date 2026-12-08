@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { checkAccess } from "../../auth/checkAccess";
-import { RaPayload } from "ra-data-simple-prisma";
+import { RaPayload } from "ra-data-simple-prisma/server";
 import { AuthProvider } from "react-admin";
 import { Prisma } from "@prisma/client";
 

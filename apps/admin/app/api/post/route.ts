@@ -5,7 +5,7 @@ import {
   createHandler,
   getOneHandler,
   updateHandler,
-} from "ra-data-simple-prisma";
+} from "ra-data-simple-prisma/server";
 import { Prisma, Post, Tag, Media } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { apiHandler } from "../apiHandler";

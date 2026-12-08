@@ -1,4 +1,4 @@
-import { defaultHandler } from "ra-data-simple-prisma";
+import { defaultHandler } from "ra-data-simple-prisma/server";
 import { prismaClient } from "db";
 import { NextResponse } from "next/server";
 import { apiHandler } from "../apiHandler";
