@@ -255,3 +255,18 @@ describe("extractOrderBy", () => {
     ).toBeUndefined();
   });
 });
+
+describe("prototype pollution", () => {
+  afterEach(() => {
+    delete (Object.prototype as any).polluted;
+  });
+
+  it.each([
+    "a.__proto__.polluted",
+    "a.__proto__.polluted@eq",
+    "a.constructor.prototype.polluted",
+  ])("refuses the filter key %s", (key) => {
+    expect(() => extractWhere(listReq({ [key]: 1 }))).toThrow("unsafe path");
+    expect(({} as any).polluted).toBeUndefined();
+  });
+});

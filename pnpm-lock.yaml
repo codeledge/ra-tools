@@ -315,8 +315,8 @@ importers:
         specifier: ^1.13.5
         version: 1.13.5
       deverything:
-        specifier: ^5.5.1
-        version: 5.5.1
+        specifier: ^6.1.1
+        version: 6.1.1
     devDependencies:
       '@babel/core':
         specifier: 7.29.0
@@ -364,8 +364,8 @@ importers:
         specifier: ^1.13.5
         version: 1.13.5
       deverything:
-        specifier: ^5.5.1
-        version: 5.5.1
+        specifier: ^6.1.1
+        version: 6.1.1
     devDependencies:
       '@babel/core':
         specifier: 7.29.0
