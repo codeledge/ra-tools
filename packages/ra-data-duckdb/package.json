@@ -10,7 +10,7 @@
     "dev": "pnpm build --watch",
     "lint": "eslint src --fix",
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist",
-    "prepublish": "pnpm build",
+    "prepublishOnly": "pnpm build",
     "test": "jest"
   },
   "files": [
