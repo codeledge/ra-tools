@@ -29,14 +29,27 @@ const prismaOperators = [
 
 // Every Prisma where key that is not a field: an operator keeps the path of the
 // field it sits on, so `{ author: { is: { name: { contains } } } }` checks "author.name".
-const WHERE_OPERATORS = new Set(
-  (
-    "AND OR NOT some every none is isNot equals in notIn lt lte gt gte contains " +
-    "startsWith endsWith mode not search has hasEvery hasSome isEmpty isSet path " +
-    "string_contains string_starts_with string_ends_with array_contains " +
-    "array_starts_with array_ends_with"
-  ).split(" "),
-);
+const WHERE_OPERATORS = new Set([
+  ...prismaOperators,
+  "some",
+  "every",
+  "none",
+  "is",
+  "isNot",
+  "notIn",
+  "mode",
+  "hasEvery",
+  "hasSome",
+  "isEmpty",
+  "isSet",
+  "path",
+  "string_contains",
+  "string_starts_with",
+  "string_ends_with",
+  "array_contains",
+  "array_starts_with",
+  "array_ends_with",
+]);
 
 export type FilterMode = "insensitive" | "default" | undefined;
 
