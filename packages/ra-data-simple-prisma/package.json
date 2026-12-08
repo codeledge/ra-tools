@@ -1,6 +1,6 @@
 {
   "name": "ra-data-simple-prisma",
-  "version": "8.0.1",
+  "version": "9.0.0",
   "description": "Simple react-admin dataprovider for prisma, supporting audit logs and roles",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -26,7 +26,7 @@
     "dev": "pnpm build --watch",
     "lint": "eslint src --fix",
     "clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist",
-    "prepublish": "pnpm build",
+    "prepublishOnly": "pnpm build",
     "test": "jest",
     "release": "pnpm changeset && pnpm changeset version"
   },
